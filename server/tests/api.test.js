@@ -53,6 +53,7 @@ let server;
 let baseUrl;
 
 test.before(async () => {
+  env.resendApiKey = '';
   localStore.enableMemoryMode();
   await localStore.init();
 
@@ -90,6 +91,7 @@ test('end-to-end multi-tenant workflow: auth, agent CRUD, PDF RAG, public widget
       email: 'owner@northstar.io',
       password: 'Password123!',
       plan: 'Growth',
+      termsAccepted: true,
     }),
   });
   assert.equal(regA.status, 201);
@@ -111,6 +113,7 @@ test('end-to-end multi-tenant workflow: auth, agent CRUD, PDF RAG, public widget
       companyName: 'Dup Co',
       email: 'owner@northstar.io',
       password: 'Password123!',
+      termsAccepted: true,
     }),
   });
   assert.equal(dupRes.status, 409);
@@ -127,6 +130,7 @@ test('end-to-end multi-tenant workflow: auth, agent CRUD, PDF RAG, public widget
       companyName: 'Rival Corp',
       email: 'admin@rival.io',
       password: 'Password123!',
+      termsAccepted: true,
     }),
   });
   assert.equal(regB.status, 201);

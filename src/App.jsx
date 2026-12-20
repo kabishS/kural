@@ -5,6 +5,7 @@ import { SystemUpdateScreen } from './components/SystemUpdateScreen';
 import { RouteSeo } from './components/RouteSeo';
 import LandingPage from './pages/LandingPage';
 import AuthPage from './pages/AuthPage';
+import TermsPage from './pages/TermsPage';
 import Dashboard from './pages/Dashboard';
 import KnowledgeBase from './pages/KnowledgeBase';
 import VoiceAgents from './pages/VoiceAgents';
@@ -23,6 +24,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/auth" element={<AuthPage />} />
+          <Route path="/terms" element={<TermsPage />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/knowledge-base" element={<KnowledgeBase />} />
           <Route path="/voice-agents" element={<VoiceAgents />} />

@@ -182,6 +182,9 @@ export async function listRegisteredBusinesses(search = '') {
           ? 'active'
           : biz.accountStatus || 'active',
       blockedUntilIst: biz.blockedUntilIst || '',
+      termsAccepted: Boolean(owner?.termsAccepted),
+      termsAcceptedAt: owner?.termsAcceptedAt || '',
+      termsVersion: owner?.termsVersion || '',
     });
   }
 

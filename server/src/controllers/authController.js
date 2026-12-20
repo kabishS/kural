@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { env } from '../config/env.js';
-import { PLANS } from '../config/constants.js';
+import { PLANS, TERMS_VERSION } from '../config/constants.js';
 import { localStore } from '../storage/localStore.js';
 import {
   buildUserInitials,
@@ -39,6 +39,13 @@ import {
 
 export async function sendSignupOtp(req, res) {
   const { companyName, email } = validateRegisterBody(req.body);
+  if (req.body?.termsAccepted !== true) {
+    throw new AppError(
+      400,
+      'You must accept the Kural Terms & Conditions to create an account.',
+      'TERMS_NOT_ACCEPTED'
+    );
+  }
 
   const existing = await localStore.findOne('users', (u) => u.email === email);
   if (existing) {
@@ -80,6 +87,13 @@ export async function sendSignupOtp(req, res) {
 
 export async function register(req, res) {
   const { companyName, email, password, name } = validateRegisterBody(req.body);
+  if (req.body?.termsAccepted !== true) {
+    throw new AppError(
+      400,
+      'You must accept the Kural Terms & Conditions to create an account.',
+      'TERMS_NOT_ACCEPTED'
+    );
+  }
 
   const existing = await localStore.findOne('users', (u) => u.email === email);
   if (existing) {
@@ -108,6 +122,9 @@ export async function register(req, res) {
     role: 'Business Owner',
     passwordHash: hashPassword(password),
     accountStatus: 'active',
+    termsAccepted: true,
+    termsAcceptedAt: now,
+    termsVersion: TERMS_VERSION,
     createdAt: now,
     updatedAt: now,
   };

@@ -36,11 +36,26 @@ test('signup email OTP & forgot-password OTP flow end-to-end', async () => {
   const password = 'FirstPassword!1';
   const newPassword = 'UpdatedPassword!2';
 
+  // 0. Reject signup OTP & registration if Terms & Conditions are not accepted
+  const noTermsOtpRes = await fetch(`${baseUrl}/api/auth/signup/send-otp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ companyName: 'Kural OTP Test', email, password }),
+  });
+  assert.equal(noTermsOtpRes.status, 400);
+
+  const noTermsRegRes = await fetch(`${baseUrl}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ companyName: 'Kural OTP Test', email, password }),
+  });
+  assert.equal(noTermsRegRes.status, 400);
+
   // 1. Register without OTP is blocked when email OTP is active
   const noOtpRes = await fetch(`${baseUrl}/api/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ companyName: 'Kural OTP Test', email, password }),
+    body: JSON.stringify({ companyName: 'Kural OTP Test', email, password, termsAccepted: true }),
   });
   assert.equal(noOtpRes.status, 400);
 
@@ -48,7 +63,7 @@ test('signup email OTP & forgot-password OTP flow end-to-end', async () => {
   const sendRes = await fetch(`${baseUrl}/api/auth/signup/send-otp`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ companyName: 'Kural OTP Test', email, password }),
+    body: JSON.stringify({ companyName: 'Kural OTP Test', email, password, termsAccepted: true }),
   });
   assert.equal(sendRes.status, 200);
   const sendData = await sendRes.json();
@@ -63,7 +78,7 @@ test('signup email OTP & forgot-password OTP flow end-to-end', async () => {
   const cooldownRes = await fetch(`${baseUrl}/api/auth/signup/send-otp`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ companyName: 'Kural OTP Test', email, password }),
+    body: JSON.stringify({ companyName: 'Kural OTP Test', email, password, termsAccepted: true }),
   });
   assert.equal(cooldownRes.status, 429);
 
@@ -72,19 +87,23 @@ test('signup email OTP & forgot-password OTP flow end-to-end', async () => {
   const wrongRes = await fetch(`${baseUrl}/api/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ companyName: 'Kural OTP Test', email, password, otp: wrongCode }),
+    body: JSON.stringify({ companyName: 'Kural OTP Test', email, password, otp: wrongCode, termsAccepted: true }),
   });
   assert.equal(wrongRes.status, 400);
 
-  // 5. Correct OTP creates account
+  // 5. Correct OTP creates account and records Terms acceptance
   const regRes = await fetch(`${baseUrl}/api/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ companyName: 'Kural OTP Test', email, password, otp: signupCode }),
+    body: JSON.stringify({ companyName: 'Kural OTP Test', email, password, otp: signupCode, termsAccepted: true }),
   });
   assert.equal(regRes.status, 201);
   const regData = await regRes.json();
   assert.equal(regData.user.email, email);
+  const storedUser = await localStore.findOne('users', (u) => u.email === email);
+  assert.equal(storedUser.termsAccepted, true);
+  assert.ok(storedUser.termsAcceptedAt);
+  assert.equal(storedUser.termsVersion, '2026-12-20');
 
   // 6. OTP is hashed in store (never stored raw) and consumed on signup
   const remainingOtps = await localStore.readAll('emailOtps');

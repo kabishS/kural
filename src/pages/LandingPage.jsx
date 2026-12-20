@@ -1006,19 +1006,9 @@ export default function LandingPage() {
               >
                 Privacy Policy
               </button>
-              <button
-                type="button"
-                className="text-body-sm muted-text"
-                style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
-                onClick={() =>
-                  setInfoModal({
-                    title: 'Terms of Service',
-                    body: 'Business owners retain full ownership of uploaded PDF documentation. Public Embed Widgets expose only approved greeting and styling configuration, keeping API keys strictly server-side.',
-                  })
-                }
-              >
-                Terms of Service
-              </button>
+              <Link to="/terms" className="text-body-sm muted-text">
+                Terms &amp; Conditions
+              </Link>
               <button
                 type="button"
                 className="text-body-sm muted-text"
@@ -1053,7 +1043,7 @@ export default function LandingPage() {
               © 2026 Kural Inc. All rights reserved.
             </span>
             <span className="text-body-sm muted-text">
-              v.0.20
+              v.0.21
             </span>
           </div>
         </div>

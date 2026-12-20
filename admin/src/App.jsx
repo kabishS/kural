@@ -615,6 +615,7 @@ export default function App() {
                         <th scope="col">Active Subscription Plan</th>
                         <th scope="col">Total AI Tokens Used</th>
                         <th scope="col">Number of AI Agents Created</th>
+                        <th scope="col">Terms &amp; Conditions</th>
                         <th scope="col">Actions</th>
                       </tr>
                     </thead>
@@ -641,6 +642,46 @@ export default function App() {
                           </td>
                           <td className="mono">{Number(biz.totalAiTokensUsed || 0).toLocaleString('en-US')}</td>
                           <td className="mono">{biz.aiAgentsCount}</td>
+                          <td>
+                            {biz.termsAccepted ? (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                                <span
+                                  className="status-tag"
+                                  style={{
+                                    background: 'rgba(16, 185, 129, 0.14)',
+                                    color: '#047857',
+                                    border: '1px solid rgba(16, 185, 129, 0.35)',
+                                    width: 'fit-content',
+                                  }}
+                                >
+                                  Accepted
+                                </span>
+                                <span style={{ fontSize: 11, opacity: 0.78 }}>
+                                  {biz.termsAcceptedAt
+                                    ? new Date(biz.termsAcceptedAt).toLocaleString('en-IN', {
+                                        day: '2-digit',
+                                        month: 'short',
+                                        year: 'numeric',
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                      })
+                                    : biz.termsVersion || 'Recorded'}
+                                </span>
+                              </div>
+                            ) : (
+                              <span
+                                className="status-tag"
+                                style={{
+                                  background: 'rgba(100, 116, 139, 0.12)',
+                                  color: '#475569',
+                                  border: '1px solid rgba(100, 116, 139, 0.25)',
+                                  width: 'fit-content',
+                                }}
+                              >
+                                Not accepted
+                              </span>
+                            )}
+                          </td>
                           <td>
                             <button
                               type="button"

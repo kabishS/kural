@@ -602,7 +602,7 @@ export function VoxlyProvider({ children }) {
   );
 
   const authenticateUser = useCallback(
-    async ({ mode, email, password, companyName, plan, otp }) => {
+    async ({ mode, email, password, companyName, plan, otp, termsAccepted }) => {
       const cleanEmail = email?.trim() || '';
       if (isApiConfigured()) {
         const res =
@@ -611,6 +611,7 @@ export function VoxlyProvider({ children }) {
                 email: cleanEmail,
                 password,
                 companyName: companyName?.trim(),
+                termsAccepted: Boolean(termsAccepted),
                 ...(otp !== undefined && otp !== '' ? { otp: String(otp).trim() } : {}),
                 ...(plan ? { plan } : {}),
               })

@@ -1,3 +1,5 @@
+export const TERMS_VERSION = '2026-12-20';
+
 export const NEURAL_VOICES = [
   {
     id: 'claire',

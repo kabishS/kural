@@ -20,6 +20,13 @@ const ROUTE_SEO = {
     keywords: 'Kural login, Kural sign up, Kural Voice Agent, AI chatbot provider',
     robots: 'index, follow',
   },
+  '/terms': {
+    title: 'Terms & Conditions — Kural (kural.company)',
+    description:
+      'Read the official Kural Terms & Conditions covering AI Voice Agents, AI Chat Support, token usage, privacy, payments, and acceptable use.',
+    keywords: 'Kural Terms and Conditions, Kural legal, kural.company terms',
+    robots: 'index, follow',
+  },
   '/dashboard': {
     title: 'Dashboard — Kural AI Voice Agent Platform',
     description: 'Monitor voice minutes, AI token usage, and active Kural voice agents.',

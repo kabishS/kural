@@ -21,10 +21,11 @@ export default function AuthPage() {
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
 
-  // Sign-up Email OTP state
+  // Sign-up Email OTP & Terms state
   const [signupStep, setSignupStep] = useState('details'); // 'details' | 'otp'
   const [signupOtp, setSignupOtp] = useState('');
   const [signupCooldown, setSignupCooldown] = useState(0);
+  const [termsAccepted, setTermsAccepted] = useState(false);
 
   // Forgot password Email OTP state
   const [resetOpen, setResetOpen] = useState(false);
@@ -72,6 +73,9 @@ export default function AuthPage() {
     if (password.length < 8) {
       nextErrors.password = 'Password must be at least 8 characters.';
     }
+    if (isSignup && !termsAccepted) {
+      nextErrors.terms = 'Please read and accept the Kural Terms & Conditions to continue.';
+    }
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
   };
@@ -84,6 +88,7 @@ export default function AuthPage() {
         companyName: companyName.trim(),
         email: email.trim(),
         password,
+        termsAccepted: true,
       });
       if (res?.otpRequired === false) {
         // Local dev fallback when RESEND_API_KEY is not configured
@@ -92,6 +97,7 @@ export default function AuthPage() {
           email: email.trim(),
           password,
           companyName: companyName.trim(),
+          termsAccepted: true,
         });
         const requestedPlan = String(searchParams.get('plan') || '').toLowerCase();
         navigate(requestedPlan && requestedPlan !== 'free' ? `/billing?upgrade=${encodeURIComponent(requestedPlan)}` : '/dashboard');
@@ -144,6 +150,7 @@ export default function AuthPage() {
         email: email.trim(),
         password,
         companyName: companyName.trim(),
+        termsAccepted: true,
         otp: signupOtp.trim() || undefined,
       });
       const requestedPlan = String(searchParams.get('plan') || '').toLowerCase();
@@ -483,6 +490,56 @@ export default function AuthPage() {
               </div>
               {errors.password && <span className="field-error">{errors.password}</span>}
             </div>
+
+            {isSignup && (
+              <div className="field-group">
+                <label
+                  htmlFor="accept-terms"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 10,
+                    fontSize: 13,
+                    lineHeight: 1.5,
+                    color: 'var(--color-on-surface-variant)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <input
+                    id="accept-terms"
+                    type="checkbox"
+                    checked={termsAccepted}
+                    onChange={(e) => {
+                      setTermsAccepted(e.target.checked);
+                      if (e.target.checked && errors.terms) {
+                        setErrors((prev) => ({ ...prev, terms: undefined }));
+                      }
+                    }}
+                    style={{
+                      marginTop: 3,
+                      width: 16,
+                      height: 16,
+                      accentColor: 'var(--color-primary)',
+                      cursor: 'pointer',
+                    }}
+                  />
+                  <span>
+                    I have read and agree to the{' '}
+                    <Link
+                      to="/terms"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="primary-text"
+                      style={{ fontWeight: 600, textDecoration: 'underline' }}
+                    >
+                      Kural Terms &amp; Conditions
+                    </Link>
+                    .
+                  </span>
+                </label>
+                {errors.terms && <span className="field-error">{errors.terms}</span>}
+              </div>
+            )}
               </>
             )}
 
@@ -492,7 +549,13 @@ export default function AuthPage() {
               </div>
             )}
 
-            <Button type="submit" variant="primary" size="lg" fullWidth disabled={submitting}>
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              fullWidth
+              disabled={submitting || (isSignup && signupStep === 'details' && !termsAccepted)}
+            >
               {submitting
                 ? isSignup && signupStep === 'details'
                   ? 'Sending code...'
@@ -506,7 +569,11 @@ export default function AuthPage() {
           </form>
 
           <p className="text-body-sm muted-text" style={{ textAlign: 'center' }}>
-            By continuing, you agree to Kural&apos;s Terms of Service and Privacy Policy.
+            By continuing, you agree to Kural&apos;s{' '}
+            <Link to="/terms" target="_blank" rel="noopener noreferrer" className="primary-text">
+              Terms &amp; Conditions
+            </Link>
+            .
           </p>
         </div>
       </main>

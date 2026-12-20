@@ -9,6 +9,7 @@ User-agent: Google-Extended
 User-agent: Applebot-Extended
 Allow: /
 Allow: /auth
+Allow: /terms
 Allow: /llms.txt
 Allow: /llms-full.txt
 Disallow: /dashboard
