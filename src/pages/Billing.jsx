@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CheckCircle2, CreditCard, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, CreditCard, Info, ShieldCheck } from 'lucide-react';
 import { VOXLY_PLANS } from '../data/plans';
 import { useVoxly } from '../context/VoxlyContext';
 import { AppShell } from '../components/AppShell';
 import { Badge, Button } from '../components/Buttons';
+import { Modal } from '../components/Modals';
 import { CustomPlanBuilder, clearPendingCustomPlan } from '../components/CustomPlanBuilder';
 
 export default function Billing() {
@@ -14,6 +15,7 @@ export default function Billing() {
   const { workspace, agents, upgradePlan, showToast } = useVoxly();
   const [upgradingPlanId, setUpgradingPlanId] = useState(null);
   const [selectedPlanId, setSelectedPlanId] = useState('');
+  const [noticeModal, setNoticeModal] = useState(null); // { type: 'pre' | 'received' | 'error' | 'request', planLabel, target? }
 
   const usedMinutes = Number(workspace.usedVoiceMinutes || 0);
   const maxMinutes = Math.max(1, Number(workspace.maxVoiceMinutes || 10));
@@ -30,36 +32,79 @@ export default function Billing() {
   const embedCount = (workspace.allowedDomains || []).length;
   const embedLimit = workspace.embedLimit;
 
-  const handleSelectPlan = async (plan) => {
-    if (workspace.plan?.toLowerCase() === plan.name.toLowerCase() || upgradingPlanId) return;
+  const runStandardCheckout = async (plan) => {
     setUpgradingPlanId(plan.id);
     try {
-      await upgradePlan(plan.name);
+      const verified = await upgradePlan(plan.name);
+      if (verified) {
+        setNoticeModal({
+          type: 'received',
+          planLabel: `${plan.name} Plan (${plan.price}${plan.period})`,
+        });
+      }
     } catch (err) {
-      if (err?.message !== 'PAYMENT_CANCELLED') {
-        showToast(err?.message || 'Unable to process plan upgrade', 'error');
-      } else {
+      if (err?.message === 'PAYMENT_CANCELLED') {
         showToast('Razorpay checkout cancelled');
+      } else {
+        setNoticeModal({
+          type: 'error',
+          planLabel: `${plan.name} Plan (${plan.price}${plan.period})`,
+        });
       }
     } finally {
       setUpgradingPlanId(null);
     }
   };
 
-  const handleContinueCustomPlan = async (customCfg) => {
-    if (upgradingPlanId) return;
+  const runCustomCheckout = async (customCfg) => {
     setUpgradingPlanId('Custom');
     try {
-      await upgradePlan('Custom', customCfg);
-      clearPendingCustomPlan();
+      const verified = await upgradePlan('Custom', customCfg);
+      if (verified) {
+        clearPendingCustomPlan();
+        setNoticeModal({ type: 'received', planLabel: 'Custom Plan' });
+      }
     } catch (err) {
-      if (err?.message !== 'PAYMENT_CANCELLED') {
-        showToast(err?.message || 'Unable to activate Custom Plan', 'error');
-      } else {
+      if (err?.message === 'PAYMENT_CANCELLED') {
         showToast('Razorpay checkout cancelled');
+      } else {
+        setNoticeModal({ type: 'error', planLabel: 'Custom Plan' });
       }
     } finally {
       setUpgradingPlanId(null);
+    }
+  };
+
+  const handleSelectPlan = (plan) => {
+    if (workspace.plan?.toLowerCase() === plan.name.toLowerCase() || upgradingPlanId) return;
+    if (plan.id === 'Free') {
+      setNoticeModal({ type: 'request', planLabel: `${plan.name} Plan` });
+      return;
+    }
+    setNoticeModal({
+      type: 'pre',
+      planLabel: `${plan.name} Plan (${plan.price}${plan.period})`,
+      target: { kind: 'standard', plan },
+    });
+  };
+
+  const handleContinueCustomPlan = (customCfg) => {
+    if (upgradingPlanId) return;
+    setNoticeModal({
+      type: 'pre',
+      planLabel: 'Custom Plan',
+      target: { kind: 'custom', customCfg },
+    });
+  };
+
+  const handleProceedToRazorpay = async () => {
+    const target = noticeModal?.target;
+    setNoticeModal(null);
+    if (!target) return;
+    if (target.kind === 'custom') {
+      await runCustomCheckout(target.customCfg);
+    } else if (target.plan) {
+      await runStandardCheckout(target.plan);
     }
   };
 
@@ -132,13 +177,38 @@ export default function Billing() {
               Instant plan activation after Razorpay payment verification.
             </p>
           </div>
-          <span
-            className="text-body-sm muted-text"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <ShieldCheck size={16} className="primary-text" aria-hidden="true" />
-            Secured by Razorpay
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <span
+              className="text-body-sm"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '6px 12px',
+                borderRadius: '9999px',
+                background: 'rgba(0, 55, 176, 0.08)',
+                border: '1px solid rgba(0, 55, 176, 0.22)',
+                color: 'var(--color-primary)',
+                fontWeight: 600,
+              }}
+            >
+              <Info size={14} aria-hidden="true" />
+              <span>Test Mode — </span>
+              <a
+                href="/#contact"
+                style={{ color: 'var(--color-primary)', textDecoration: 'underline' }}
+              >
+                Contact Kural
+              </a>
+            </span>
+            <span
+              className="text-body-sm muted-text"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <ShieldCheck size={16} className="primary-text" aria-hidden="true" />
+              Secured by Razorpay
+            </span>
+          </div>
         </header>
 
         <div className="grid-4">
@@ -221,7 +291,7 @@ export default function Billing() {
                       : isBusy
                         ? 'Opening Razorpay...'
                         : plan.id === 'Free'
-                          ? 'Switch to Free'
+                          ? 'Request Free plan'
                           : `Pay ${plan.price} with Razorpay`}
                   </span>
                 </Button>
@@ -240,6 +310,89 @@ export default function Billing() {
           onContinue={handleContinueCustomPlan}
         />
       </section>
+
+      <Modal
+        open={Boolean(noticeModal)}
+        onClose={() => setNoticeModal(null)}
+        title={
+          noticeModal?.type === 'received'
+            ? 'Payment Received (Test Mode)'
+            : noticeModal?.type === 'pre'
+              ? 'Test Mode Payment Notice'
+              : 'Payment Notice'
+        }
+        subtitle={noticeModal?.planLabel}
+      >
+        <div className="stack-md">
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: 12,
+              padding: '14px 16px',
+              borderRadius: 12,
+              background: 'rgba(0, 55, 176, 0.06)',
+              border: '1px solid rgba(0, 55, 176, 0.2)',
+            }}
+          >
+            <span
+              aria-hidden="true"
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: '9999px',
+                background: 'var(--color-primary)',
+                color: '#ffffff',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <Info size={17} />
+            </span>
+            <div className="stack-xs" style={{ minWidth: 0 }}>
+              <p
+                className="text-body-md"
+                style={{ margin: 0, color: 'var(--color-on-surface)', lineHeight: 1.55 }}
+              >
+                Payment is currently in Test Mode. If your payment fails, please contact the Kural Support Team.
+              </p>
+              <p className="text-body-sm muted-text" style={{ margin: 0, lineHeight: 1.5 }}>
+                {noticeModal?.type === 'pre'
+                  ? 'Click Continue to Razorpay to open checkout. Plans are activated only by Kural Super Admin after verification.'
+                  : 'Your plan has not been activated automatically — only Kural Super Admin activates plans after verification.'}
+              </p>
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'flex-end',
+              flexWrap: 'wrap',
+              gap: 8,
+            }}
+          >
+            <Button variant="secondary" onClick={() => setNoticeModal(null)}>
+              {noticeModal?.type === 'pre' ? 'Cancel' : 'Close'}
+            </Button>
+            <a
+              href="/#contact"
+              className={noticeModal?.type === 'pre' ? 'btn btn-secondary' : 'btn btn-primary'}
+              onClick={() => setNoticeModal(null)}
+            >
+              Contact Kural
+            </a>
+            {noticeModal?.type === 'pre' && (
+              <Button variant="primary" onClick={handleProceedToRazorpay}>
+                <CreditCard size={15} aria-hidden="true" />
+                <span>Continue to Razorpay</span>
+              </Button>
+            )}
+          </div>
+        </div>
+      </Modal>
     </AppShell>
   );
 }

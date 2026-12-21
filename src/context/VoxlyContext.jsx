@@ -595,7 +595,14 @@ export function VoxlyProvider({ children }) {
       if (verified?.business) {
         setWorkspace((prev) => ({ ...prev, ...verified.business }));
       }
-      showToast(`Upgraded to ${verified?.plan?.name || planName} plan!`);
+      if (verified?.pendingAdminApproval) {
+        showToast(
+          verified.message ||
+            'Payment received (Test Mode). Your plan will be activated by Kural Super Admin after verification.'
+        );
+      } else {
+        showToast(`Upgraded to ${verified?.plan?.name || planName} plan!`);
+      }
       return verified;
     },
     [showToast]

@@ -4,6 +4,8 @@ import crypto from 'node:crypto';
 import * as XLSX from 'xlsx';
 import { env } from '../src/config/env.js';
 import { localStore } from '../src/storage/localStore.js';
+import { applyPlanToBusiness } from '../src/services/billingService.js';
+import { PLANS } from '../src/config/constants.js';
 import { createApp } from '../src/app.js';
 
 /**
@@ -375,7 +377,12 @@ test('end-to-end multi-tenant workflow: auth, agent CRUD, PDF RAG, public widget
       }),
     });
     assert.equal(upRes.status, 200);
+    const upBody = await upRes.json();
+    assert.equal(upBody.pendingAdminApproval, true);
+    assert.equal(upBody.business.plan, 'Free');
   }
+  // Only Super Admin activates the upgraded plan.
+  await applyPlanToBusiness(dataA.business.businessId, PLANS.Growth);
 
   const createAgent2Res = await fetch(`${baseUrl}/api/agents`, {
     method: 'POST',
@@ -569,10 +576,9 @@ test('end-to-end multi-tenant workflow: auth, agent CRUD, PDF RAG, public widget
     });
     assert.equal(verifyRes.status, 200);
     const verified = await verifyRes.json();
-    assert.equal(verified.business.plan, 'Business');
-    assert.equal(verified.business.agentLimit, 10);
-    assert.equal(verified.business.maxVoiceMinutes, 1000);
-    assert.equal(verified.business.maxAiTokens, 1000000);
+    assert.equal(verified.pendingAdminApproval, true);
+    assert.equal(verified.business.plan, 'Free');
+    assert.equal(verified.business.agentLimit, 1);
   }
 
   // 14. Custom Plan – server-side quote, limit validation, configurable admin rates, and activation
@@ -644,12 +650,9 @@ test('end-to-end multi-tenant workflow: auth, agent CRUD, PDF RAG, public widget
     });
     assert.equal(cVerifyRes.status, 200);
     const cVerified = await cVerifyRes.json();
-    assert.equal(cVerified.business.plan, 'Custom');
-    assert.equal(cVerified.business.agentLimit, 4);
-    assert.equal(cVerified.business.maxAiTokens, 400000);
-    assert.equal(cVerified.business.maxVoiceMinutes, 300);
-    assert.equal(cVerified.business.maxDocuments, 100);
-    assert.equal(cVerified.business.embedLimit, 5);
+    assert.equal(cVerified.pendingAdminApproval, true);
+    assert.equal(cVerified.business.plan, 'Free');
+    assert.equal(cVerified.business.agentLimit, 1);
 
     const savedCustomRes = await fetch(`${baseUrl}/api/billing/custom`, {
       headers: { Cookie: googleSessionCookie },

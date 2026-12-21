@@ -389,7 +389,7 @@ export async function verifyRazorpayPayment({
       'payments',
       (p) => p.id === paymentRecord.id,
       {
-        status: 'paid',
+        status: 'pending_admin_approval',
         razorpayPaymentId: paymentId,
         updatedAt: new Date().toISOString(),
       }
@@ -404,18 +404,24 @@ export async function verifyRazorpayPayment({
       currency: 'INR',
       razorpayOrderId: orderId,
       razorpayPaymentId: paymentId,
-      status: 'paid',
+      status: 'pending_admin_approval',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     });
   }
 
-  const updatedBusiness = await applyPlanToBusiness(business.businessId, planMeta, customQuote);
+  // Plans are activated exclusively by Kural Super Admin after verification.
+  const currentBusiness =
+    (await localStore.findOne('businesses', (b) => b.businessId === business.businessId)) ||
+    business;
   return {
     ok: true,
+    pendingAdminApproval: true,
+    message:
+      'Payment received (Test Mode). Your plan will be activated by the Kural Super Admin after verification.',
     plan: planMeta,
     customPlan: customPlanRecord,
-    business: updatedBusiness,
+    business: currentBusiness,
     paymentId,
     orderId,
   };

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AudioLines,
@@ -60,6 +60,23 @@ export default function LandingPage() {
       showToast('Voice sample paused');
     }
   };
+
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (!hash) return undefined;
+    const id = hash.slice(1);
+    const timer = setTimeout(() => {
+      const target = document.getElementById(id);
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (id === 'contact') {
+          const nameInput = document.getElementById('contact-inline-name');
+          if (nameInput) nameInput.focus({ preventScroll: true });
+        }
+      }
+    }, 120);
+    return () => clearTimeout(timer);
+  }, []);
 
   const isContactReady =
     contactForm.name.trim().length >= 2 &&
@@ -1043,7 +1060,7 @@ export default function LandingPage() {
               © 2026 Kural Inc. All rights reserved.
             </span>
             <span className="text-body-sm muted-text">
-              v.0.21
+              v.0.22
             </span>
           </div>
         </div>
