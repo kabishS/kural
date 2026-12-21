@@ -5,6 +5,7 @@ import {
   Building2,
   CheckCircle2,
   Clock,
+  CreditCard,
   LogOut,
   Mail,
   Menu,
@@ -66,6 +67,9 @@ export default function App() {
   const [signingIn, setSigningIn] = useState(false);
 
   const [businesses, setBusinesses] = useState([]);
+  const [planDrafts, setPlanDrafts] = useState({});
+  const [planBusyId, setPlanBusyId] = useState('');
+  const [planNotice, setPlanNotice] = useState('');
   const [search, setSearch] = useState('');
   const [loadingRows, setLoadingRows] = useState(false);
   const [fetchError, setFetchError] = useState('');
@@ -275,6 +279,25 @@ export default function App() {
     }
   };
 
+  const handleAssignPlan = async (biz) => {
+    const selectedPlan = planDrafts[biz.businessId] || biz.activePlan || 'Free';
+    if (planBusyId) return;
+    setPlanBusyId(biz.businessId);
+    setPlanNotice('');
+    setFetchError('');
+    try {
+      const res = await superAdminApi.updateBusinessPlan(biz.businessId, selectedPlan);
+      await fetchBusinesses(search);
+      setPlanNotice(
+        res?.message || `Updated ${biz.businessName} to ${selectedPlan} plan.`
+      );
+    } catch (err) {
+      setFetchError(err.message || 'Failed to update subscription plan.');
+    } finally {
+      setPlanBusyId('');
+    }
+  };
+
   const handleStartUpdate = async (e) => {
     e.preventDefault();
     setUpdateError('');
@@ -428,13 +451,15 @@ export default function App() {
   const pageTitle =
     activeTab === 'businesses'
       ? 'Registered Businesses'
-      : activeTab === 'analytics'
-        ? 'Subscription Analytics'
-        : activeTab === 'messages'
-          ? 'Contact Messages'
-          : activeTab === 'update'
-            ? 'Application Update (IST)'
-            : 'Super Admin Settings';
+      : activeTab === 'plans'
+        ? 'Plan Management & Upgrades'
+        : activeTab === 'analytics'
+          ? 'Subscription Analytics'
+          : activeTab === 'messages'
+            ? 'Contact Messages'
+            : activeTab === 'update'
+              ? 'Application Update (IST)'
+              : 'Super Admin Settings';
 
   return (
     <div className="sa-shell">
@@ -473,6 +498,17 @@ export default function App() {
                 <span>Businesses</span>
               </span>
               <span className="mono" style={{ fontSize: 12 }}>{businesses.length}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`sa-nav-item ${activeTab === 'plans' ? 'is-active' : ''}`}
+              onClick={() => handleSelectTab('plans')}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+                <CreditCard size={17} aria-hidden="true" />
+                <span>Plans</span>
+              </span>
             </button>
 
             <button
@@ -553,6 +589,126 @@ export default function App() {
         </header>
 
         <main className="admin-main">
+          {activeTab === 'plans' && (
+            <section className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+              <div className="toolbar">
+                <div>
+                  <h1 style={{ margin: 0, fontSize: 22 }}>Upgrade User Plans</h1>
+                  <p style={{ margin: '4px 0 0', fontSize: 13.5, opacity: 0.78 }}>
+                    View every registered company, email, and current plan. Assign or upgrade plans directly.
+                  </p>
+                </div>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <div className="search-wrap">
+                    <Search size={15} className="search-icon" aria-hidden="true" />
+                    <input
+                      type="search"
+                      className="sa-input search-input"
+                      placeholder="Search by company or email..."
+                      aria-label="Search by company or email"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => fetchBusinesses(search)}
+                  >
+                    <RefreshCw size={15} aria-hidden="true" />
+                    <span>Refresh</span>
+                  </button>
+                </div>
+              </div>
+
+              {planNotice && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '10px 14px',
+                    borderRadius: 10,
+                    background: 'rgba(16, 185, 129, 0.12)',
+                    border: '1px solid rgba(16, 185, 129, 0.35)',
+                    color: '#047857',
+                    fontSize: 13.5,
+                    fontWeight: 600,
+                  }}
+                >
+                  <CheckCircle2 size={16} aria-hidden="true" />
+                  <span>{planNotice}</span>
+                </div>
+              )}
+
+              {businesses.length === 0 ? (
+                <div className="empty-state">
+                  <CreditCard size={34} style={{ opacity: 0.45 }} aria-hidden="true" />
+                  <p style={{ margin: '8px 0 0' }}>No matching businesses found.</p>
+                </div>
+              ) : (
+                <div className="table-wrap">
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Serial Number</th>
+                        <th scope="col">Company Name</th>
+                        <th scope="col">Email ID</th>
+                        <th scope="col">Current Plan</th>
+                        <th scope="col">Upgrade / Change Plan</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {businesses.map((biz) => {
+                        const draftPlan = planDrafts[biz.businessId] ?? biz.activePlan ?? 'Free';
+                        const isUnchanged = draftPlan === (biz.activePlan || 'Free');
+                        const isBusy = planBusyId === biz.businessId;
+                        return (
+                          <tr key={biz.businessId}>
+                            <td className="mono">{biz.serialNumber}</td>
+                            <td style={{ fontWeight: 600 }}>{biz.businessName}</td>
+                            <td>{biz.email || '—'}</td>
+                            <td>
+                              <span className="plan-badge">{biz.activePlan || 'Free'}</span>
+                            </td>
+                            <td>
+                              <div className="plan-control-group">
+                                <select
+                                  className="plan-select"
+                                  aria-label={`Select plan for ${biz.businessName}`}
+                                  value={draftPlan}
+                                  onChange={(e) =>
+                                    setPlanDrafts((prev) => ({
+                                      ...prev,
+                                      [biz.businessId]: e.target.value,
+                                    }))
+                                  }
+                                >
+                                  <option value="Free">Free</option>
+                                  <option value="Starter">Starter</option>
+                                  <option value="Growth">Growth</option>
+                                  <option value="Business">Business</option>
+                                </select>
+                                <button
+                                  type="button"
+                                  className="btn btn-primary plan-upgrade-btn"
+                                  disabled={isBusy || isUnchanged}
+                                  onClick={() => handleAssignPlan(biz)}
+                                >
+                                  {isBusy ? 'Saving...' : isUnchanged ? 'Current' : 'Apply Plan'}
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+
           {activeTab === 'businesses' && (
             <section className="panel">
               <div className="panel-toolbar">
@@ -959,7 +1115,7 @@ export default function App() {
                       <Search size={15} className="search-icon" aria-hidden="true" />
                       <input
                         type="search"
-                        className="input search-input"
+                        className="sa-input search-input"
                         placeholder="Search name, email, phone, message..."
                         value={inquirySearch}
                         onChange={(e) => setInquirySearch(e.target.value)}

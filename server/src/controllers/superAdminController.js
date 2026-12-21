@@ -1,4 +1,7 @@
 import { env } from '../config/env.js';
+import { PLANS } from '../config/constants.js';
+import { applyPlanToBusiness } from '../services/billingService.js';
+import { localStore } from '../storage/localStore.js';
 import {
   clearSuperAdminCookie,
   deleteBusinessAccount,
@@ -132,4 +135,38 @@ export async function removeBusinessAccount(req, res) {
   } catch (err) {
     throw new AppError(404, err.message || 'Business not found.', 'NOT_FOUND');
   }
+}
+
+export async function changeBusinessPlan(req, res) {
+  const businessId = String(req.params.businessId || '').trim();
+  const requestedPlan = String(req.body?.plan || '').trim();
+  const planKey = Object.keys(PLANS).find(
+    (k) => k.toLowerCase() === requestedPlan.toLowerCase()
+  );
+  if (!planKey) {
+    throw new AppError(
+      400,
+      'Invalid plan name. Choose Free, Starter, Growth, or Business.',
+      'VALIDATION_ERROR'
+    );
+  }
+
+  const business = await localStore.findOne('businesses', (b) => b.businessId === businessId);
+  if (!business) {
+    throw new AppError(404, 'Business not found.', 'NOT_FOUND');
+  }
+
+  const updatedBusiness = await applyPlanToBusiness(businessId, PLANS[planKey]);
+  await localStore.updateMany(
+    'payments',
+    (p) => p.businessId === businessId && p.status === 'pending_admin_approval',
+    { status: 'approved', updatedAt: new Date().toISOString() }
+  );
+
+  res.status(200).json({
+    ok: true,
+    plan: planKey,
+    business: updatedBusiness,
+    message: `Plan updated to ${planKey} for ${business.name || businessId}.`,
+  });
 }

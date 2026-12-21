@@ -12,5 +12,6 @@ router.get('/rates', asyncHandler(billingController.getRates));
 router.patch('/admin/rates', requireAuth, asyncHandler(billingController.patchRates));
 router.post('/order', requireAuth, asyncHandler(billingController.createOrder));
 router.post('/verify', requireAuth, asyncHandler(billingController.verifyPayment));
+router.post('/switch-free', requireAuth, asyncHandler(billingController.switchToFreePlan));
 
 export default router;

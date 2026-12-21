@@ -1,7 +1,7 @@
 {
   "name": "voxly-super-admin",
   "private": true,
-  "version": "0.0.22",
+  "version": "0.0.23",
   "type": "module",
   "description": "Standalone Voxly Super Admin Portal",
   "scripts": {

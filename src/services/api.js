@@ -114,5 +114,7 @@ export const voxlyApi = {
       request('/api/billing/order', { method: 'POST', body: JSON.stringify(payload) }),
     verifyPayment: (payload) =>
       request('/api/billing/verify', { method: 'POST', body: JSON.stringify(payload) }),
+    switchFree: () =>
+      request('/api/billing/switch-free', { method: 'POST' }),
   },
 };

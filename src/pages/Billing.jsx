@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, CreditCard, Info, ShieldCheck } from 'lucide-react';
 import { VOXLY_PLANS } from '../data/plans';
 import { useVoxly } from '../context/VoxlyContext';
+import { voxlyApi } from '../services/api';
 import { AppShell } from '../components/AppShell';
 import { Badge, Button } from '../components/Buttons';
 import { Modal } from '../components/Modals';
@@ -12,7 +13,7 @@ export default function Billing() {
   const [searchParams] = useSearchParams();
   const requestedUpgrade = String(searchParams.get('upgrade') || '').toLowerCase();
 
-  const { workspace, agents, upgradePlan, showToast } = useVoxly();
+  const { workspace, agents, upgradePlan, refreshWorkspaceData, showToast } = useVoxly();
   const [upgradingPlanId, setUpgradingPlanId] = useState(null);
   const [selectedPlanId, setSelectedPlanId] = useState('');
   const [noticeModal, setNoticeModal] = useState(null); // { type: 'pre' | 'received' | 'error' | 'request', planLabel, target? }
@@ -75,10 +76,24 @@ export default function Billing() {
     }
   };
 
+  const handleSwitchToFree = async () => {
+    if (upgradingPlanId) return;
+    setUpgradingPlanId('Free');
+    try {
+      const res = await voxlyApi.billing.switchFree();
+      await refreshWorkspaceData();
+      showToast(res?.message || 'Switched to the Free plan.');
+    } catch (err) {
+      showToast(err?.message || 'Unable to switch to the Free plan.', 'error');
+    } finally {
+      setUpgradingPlanId(null);
+    }
+  };
+
   const handleSelectPlan = (plan) => {
     if (workspace.plan?.toLowerCase() === plan.name.toLowerCase() || upgradingPlanId) return;
     if (plan.id === 'Free') {
-      setNoticeModal({ type: 'request', planLabel: `${plan.name} Plan` });
+      handleSwitchToFree();
       return;
     }
     setNoticeModal({
@@ -186,9 +201,9 @@ export default function Billing() {
                 gap: 6,
                 padding: '6px 12px',
                 borderRadius: '9999px',
-                background: 'rgba(0, 55, 176, 0.08)',
-                border: '1px solid rgba(0, 55, 176, 0.22)',
-                color: 'var(--color-primary)',
+                background: 'rgba(249, 115, 22, 0.12)',
+                border: '1px solid rgba(249, 115, 22, 0.35)',
+                color: '#C2410C',
                 fontWeight: 600,
               }}
             >
@@ -196,7 +211,7 @@ export default function Billing() {
               <span>Test Mode — </span>
               <a
                 href="/#contact"
-                style={{ color: 'var(--color-primary)', textDecoration: 'underline' }}
+                style={{ color: '#C2410C', textDecoration: 'underline' }}
               >
                 Contact Kural
               </a>
@@ -289,9 +304,11 @@ export default function Billing() {
                     {isCurrent
                       ? 'Active plan'
                       : isBusy
-                        ? 'Opening Razorpay...'
+                        ? plan.id === 'Free'
+                          ? 'Switching to Free...'
+                          : 'Opening Razorpay...'
                         : plan.id === 'Free'
-                          ? 'Request Free plan'
+                          ? 'Switch to Free'
                           : `Pay ${plan.price} with Razorpay`}
                   </span>
                 </Button>

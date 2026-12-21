@@ -36,6 +36,11 @@ router.post(
   requireSuperAdmin,
   asyncHandler(superAdminController.changeBusinessStatus)
 );
+router.post(
+  '/businesses/:businessId/plan',
+  requireSuperAdmin,
+  asyncHandler(superAdminController.changeBusinessPlan)
+);
 router.delete(
   '/businesses/:businessId',
   requireSuperAdmin,

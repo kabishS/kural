@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import { env } from '../config/env.js';
+import { PLANS } from '../config/constants.js';
 import {
+  applyPlanToBusiness,
   calculateCustomPlanQuote,
   createRazorpayOrder,
   getCustomRates,
@@ -14,6 +16,16 @@ import { AppError } from '../utils/errors.js';
 export async function listPlans(_req, res) {
   const payload = await getPublicPlans();
   res.status(200).json(payload);
+}
+
+export async function switchToFreePlan(req, res) {
+  const updatedBusiness = await applyPlanToBusiness(req.business.businessId, PLANS.Free);
+  res.status(200).json({
+    ok: true,
+    plan: 'Free',
+    business: updatedBusiness,
+    message: 'Switched to the Free plan.',
+  });
 }
 
 export async function quoteCustomPlan(req, res) {

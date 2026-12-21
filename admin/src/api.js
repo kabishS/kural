@@ -72,6 +72,11 @@ export const superAdminApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  updateBusinessPlan: (businessId, plan) =>
+    request(`/api/super-admin/businesses/${encodeURIComponent(businessId)}/plan`, {
+      method: 'POST',
+      body: JSON.stringify({ plan }),
+    }),
   deleteBusiness: (businessId) =>
     request(`/api/super-admin/businesses/${encodeURIComponent(businessId)}`, {
       method: 'DELETE',
