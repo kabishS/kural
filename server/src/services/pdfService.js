@@ -306,6 +306,52 @@ export async function extractTextFromWebsiteUrl(rawUrl) {
     const titleMatch = rawBody.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
     const title = titleMatch ? cleanExtractedText(decodeHtmlEntities(titleMatch[1])) : parsed.hostname;
 
+    const metaParts = [];
+    const descMatch =
+      rawBody.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i) ||
+      rawBody.match(/<meta[^>]+content=["']([^"']+)["'][^>]+name=["']description["']/i);
+    if (descMatch?.[1]) metaParts.push(decodeHtmlEntities(descMatch[1]));
+
+    // Extract readable facts from JSON-LD structured data (FAQPage, HowTo, SoftwareApplication, etc.)
+    const ldMatches = rawBody.matchAll(
+      /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi
+    );
+    const collectJsonLdText = (node, out) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        for (const item of node) collectJsonLdText(item, out);
+        return;
+      }
+      if (node['@type'] === 'Question' && node.name) {
+        out.push(`Q: ${node.name}`);
+        if (node.acceptedAnswer?.text) out.push(`A: ${node.acceptedAnswer.text}`);
+        return;
+      }
+      if (node['@type'] === 'HowToStep' && node.name) {
+        out.push(`${node.name}: ${node.text || ''}`);
+        return;
+      }
+      if (typeof node.description === 'string') out.push(node.description);
+      if (Array.isArray(node.featureList)) {
+        for (const f of node.featureList) {
+          if (typeof f === 'string') out.push(`- ${f}`);
+        }
+      }
+      for (const [k, v] of Object.entries(node)) {
+        if (k === '@graph' || k === 'mainEntity' || k === 'step') {
+          collectJsonLdText(v, out);
+        }
+      }
+    };
+    for (const m of ldMatches) {
+      try {
+        const parsedLd = JSON.parse(m[1]);
+        collectJsonLdText(parsedLd, metaParts);
+      } catch {
+        // Ignore malformed JSON-LD blocks
+      }
+    }
+
     const stripped = rawBody
       .replace(/<!--[\s\S]*?-->/g, ' ')
       .replace(/<(script|style|noscript|svg|iframe)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
@@ -313,7 +359,42 @@ export async function extractTextFromWebsiteUrl(rawUrl) {
       .replace(/<br\s*\/?>/gi, '\n')
       .replace(/<[^>]+>/g, ' ');
 
-    const text = cleanExtractedText(decodeHtmlEntities(stripped));
+    const bodyText = cleanExtractedText(decodeHtmlEntities(stripped));
+    const combinedParts = [];
+    if (bodyText) combinedParts.push(bodyText);
+    if (metaParts.length > 0 && bodyText.length < 1500) {
+      combinedParts.push(cleanExtractedText(metaParts.join('\n')));
+    }
+
+    // For React/Vite/Next SPA sites with minimal static HTML, fall back to /llms-full.txt or /llms.txt
+    if (cleanExtractedText(combinedParts.join('\n')).length < 400 || rawBody.includes('<div id="root">')) {
+      for (const llmPath of ['/llms-full.txt', '/llms.txt']) {
+        try {
+          const llmRes = await fetch(`${parsed.origin}${llmPath}`, {
+            redirect: 'error',
+            headers: {
+              'User-Agent': 'Kural-KnowledgeBot/1.0 (+https://kural.company)',
+              Accept: 'text/plain, text/markdown',
+            },
+            signal: controller.signal,
+          });
+          if (llmRes.ok) {
+            const ct = String(llmRes.headers.get('content-type') || '').toLowerCase();
+            if (ct.includes('text/plain') || ct.includes('markdown')) {
+              const llmText = cleanExtractedText(await llmRes.text());
+              if (llmText.length > 100) {
+                combinedParts.push(llmText);
+                break;
+              }
+            }
+          }
+        } catch {
+          // Optional fallback — continue silently
+        }
+      }
+    }
+
+    const text = cleanExtractedText(combinedParts.join('\n\n'));
     return { title, text, numPages: 1 };
   } finally {
     clearTimeout(timer);
