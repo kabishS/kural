@@ -11,11 +11,17 @@ import {
   updateCustomRates,
   verifyRazorpayPayment,
 } from '../services/billingService.js';
+import { listActiveOffers } from '../services/offerService.js';
 import { AppError } from '../utils/errors.js';
 
 export async function listPlans(_req, res) {
   const payload = await getPublicPlans();
   res.status(200).json(payload);
+}
+
+export async function listPublicOffers(_req, res) {
+  const offers = await listActiveOffers();
+  res.status(200).json({ offers });
 }
 
 export async function switchToFreePlan(req, res) {
@@ -67,6 +73,7 @@ export async function createOrder(req, res) {
     user: req.user,
     planName: req.body?.plan,
     customConfig: req.body?.customConfig,
+    offerId: req.body?.offerId,
   });
   res.status(200).json(result);
 }

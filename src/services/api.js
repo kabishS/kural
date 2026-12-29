@@ -103,6 +103,7 @@ export const voxlyApi = {
   },
   billing: {
     plans: () => request('/api/billing/plans', { credentials: 'omit' }),
+    offers: () => request('/api/billing/offers', { credentials: 'omit' }),
     quoteCustom: (customConfig) =>
       request('/api/billing/custom/quote', {
         method: 'POST',

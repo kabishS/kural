@@ -6,6 +6,7 @@ import { asyncHandler } from '../utils/errors.js';
 const router = Router();
 
 router.get('/plans', asyncHandler(billingController.listPlans));
+router.get('/offers', asyncHandler(billingController.listPublicOffers));
 router.post('/custom/quote', asyncHandler(billingController.quoteCustomPlan));
 router.get('/custom', requireAuth, asyncHandler(billingController.getMyCustomPlan));
 router.get('/rates', asyncHandler(billingController.getRates));

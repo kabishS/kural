@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CheckCircle2, CreditCard, Info, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, CreditCard, Info, ShieldCheck, Tag } from 'lucide-react';
 import { VOXLY_PLANS } from '../data/plans';
 import { useVoxly } from '../context/VoxlyContext';
-import { voxlyApi } from '../services/api';
+import { isApiConfigured, voxlyApi } from '../services/api';
 import { AppShell } from '../components/AppShell';
 import { Badge, Button } from '../components/Buttons';
 import { Modal } from '../components/Modals';
@@ -17,6 +17,33 @@ export default function Billing() {
   const [upgradingPlanId, setUpgradingPlanId] = useState(null);
   const [selectedPlanId, setSelectedPlanId] = useState('');
   const [noticeModal, setNoticeModal] = useState(null); // { type: 'pre' | 'received' | 'error' | 'request', planLabel, target? }
+  const [activeOffers, setActiveOffers] = useState([]);
+
+  useEffect(() => {
+    if (!isApiConfigured()) return undefined;
+    let active = true;
+    voxlyApi.billing
+      .offers()
+      .then((res) => {
+        if (active && Array.isArray(res?.offers)) {
+          setActiveOffers(res.offers);
+        }
+      })
+      .catch(() => {
+        // Ignore offer fetch errors and display standard plans
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const getBestOfferForPlan = (planName) => {
+    const matches = activeOffers.filter(
+      (o) => String(o.applicablePlan || '').toLowerCase() === String(planName || '').toLowerCase()
+    );
+    if (!matches.length) return null;
+    return [...matches].sort((a, b) => Number(a.offerPriceInr) - Number(b.offerPriceInr))[0];
+  };
 
   const usedMinutes = Number(workspace.usedVoiceMinutes || 0);
   const maxMinutes = Math.max(1, Number(workspace.maxVoiceMinutes || 10));
@@ -33,14 +60,17 @@ export default function Billing() {
   const embedCount = (workspace.allowedDomains || []).length;
   const embedLimit = workspace.embedLimit;
 
-  const runStandardCheckout = async (plan) => {
+  const runStandardCheckout = async (plan, offer = null) => {
     setUpgradingPlanId(plan.id);
     try {
-      const verified = await upgradePlan(plan.name);
+      const verified = await upgradePlan(plan.name, null, offer?.offerId || null);
       if (verified) {
+        const priceDesc = offer
+          ? `${offer.priceLabel} — ${offer.name}`
+          : `${plan.price}${plan.period}`;
         setNoticeModal({
           type: 'received',
-          planLabel: `${plan.name} Plan (${plan.price}${plan.period})`,
+          planLabel: `${plan.name} Plan (${priceDesc})`,
         });
       }
     } catch (err) {
@@ -49,7 +79,7 @@ export default function Billing() {
       } else {
         setNoticeModal({
           type: 'error',
-          planLabel: `${plan.name} Plan (${plan.price}${plan.period})`,
+          planLabel: `${plan.name} Plan (${offer ? offer.priceLabel : `${plan.price}${plan.period}`})`,
         });
       }
     } finally {
@@ -96,10 +126,13 @@ export default function Billing() {
       handleSwitchToFree();
       return;
     }
+    const offer = getBestOfferForPlan(plan.name);
     setNoticeModal({
       type: 'pre',
-      planLabel: `${plan.name} Plan (${plan.price}${plan.period})`,
-      target: { kind: 'standard', plan },
+      planLabel: offer
+        ? `${plan.name} Plan (${offer.priceLabel} — ${offer.name})`
+        : `${plan.name} Plan (${plan.price}${plan.period})`,
+      target: { kind: 'standard', plan, offer },
     });
   };
 
@@ -119,7 +152,7 @@ export default function Billing() {
     if (target.kind === 'custom') {
       await runCustomCheckout(target.customCfg);
     } else if (target.plan) {
-      await runStandardCheckout(target.plan);
+      await runStandardCheckout(target.plan, target.offer || null);
     }
   };
 
@@ -226,11 +259,63 @@ export default function Billing() {
           </div>
         </header>
 
+        {activeOffers.length > 0 && (
+          <div
+            className="vox-card"
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+              background: 'linear-gradient(135deg, rgba(0, 55, 176, 0.08), rgba(56, 189, 248, 0.1))',
+              border: '1px solid rgba(0, 55, 176, 0.25)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <Tag size={17} className="primary-text" aria-hidden="true" />
+              <strong style={{ color: 'var(--color-primary)', fontSize: 15 }}>
+                {activeOffers.length === 1 ? 'Active Special Offer' : `${activeOffers.length} Active Special Offers`}
+              </strong>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
+              {activeOffers.map((offer) => (
+                <div
+                  key={offer.offerId}
+                  style={{
+                    padding: '10px 14px',
+                    borderRadius: 10,
+                    background: 'var(--color-surface)',
+                    border: '1px solid rgba(0, 55, 176, 0.18)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                  }}
+                >
+                  <div className="flex-between" style={{ gap: 8, flexWrap: 'wrap' }}>
+                    <strong style={{ fontSize: 13.5, color: 'var(--color-on-surface)' }}>{offer.name}</strong>
+                    <span className="badge badge--primary">{offer.discountLabel}</span>
+                  </div>
+                  {offer.description && (
+                    <span className="text-body-sm muted-text">{offer.description}</span>
+                  )}
+                  <span className="text-body-sm" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
+                    {offer.applicablePlan} Plan: ₹{Number(offer.offerPriceInr).toLocaleString('en-IN')}
+                    {offer.isLifetime ? ' (Lifetime Access)' : '/month'}{' '}
+                    <span style={{ color: 'var(--color-on-surface-variant)', textDecoration: 'line-through', fontWeight: 400 }}>
+                      ₹{Number(offer.originalPriceInr).toLocaleString('en-IN')}/mo
+                    </span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="grid-4">
           {VOXLY_PLANS.map((plan) => {
             const isCurrent = workspace.plan?.toLowerCase() === plan.name.toLowerCase();
             const isRequested = requestedUpgrade === plan.name.toLowerCase() && !isCurrent;
             const isBusy = upgradingPlanId === plan.id;
+            const planOffer = plan.id !== 'Free' ? getBestOfferForPlan(plan.name) : null;
 
             const isSelected = selectedPlanId === plan.id;
 
@@ -250,12 +335,16 @@ export default function Billing() {
                 }}
               >
                 <div className="stack-md">
-                  <div className="flex-between">
+                  <div className="flex-between" style={{ flexWrap: 'wrap', gap: 6 }}>
                     <h3 className="text-title-lg" style={{ color: 'var(--color-on-surface)' }}>
                       {plan.name}
                     </h3>
                     {isCurrent ? (
                       <Badge tone="success">Current</Badge>
+                    ) : planOffer ? (
+                      <span className="badge badge--primary">
+                        {planOffer.isLifetime ? 'Lifetime Offer' : planOffer.discountLabel}
+                      </span>
                     ) : (
                       plan.badge && (
                         <span className="badge plan-tier-badge" data-plan-tone={plan.badgeTone}>
@@ -265,10 +354,24 @@ export default function Billing() {
                     )}
                   </div>
 
-                  <p className="text-headline-lg tabular-nums" style={{ color: 'var(--color-on-surface)' }}>
-                    {plan.price}
-                    <span className="text-body-md muted-text">{plan.period}</span>
-                  </p>
+                  {planOffer ? (
+                    <div className="stack-xs">
+                      <p className="text-headline-lg tabular-nums" style={{ color: 'var(--color-primary)', margin: 0 }}>
+                        ₹{Number(planOffer.offerPriceInr).toLocaleString('en-IN')}
+                        <span className="text-body-md muted-text">
+                          {planOffer.isLifetime ? ' lifetime' : '/month'}
+                        </span>
+                      </p>
+                      <span className="text-body-sm muted-text" style={{ textDecoration: 'line-through' }}>
+                        Regular {plan.price}{plan.period}
+                      </span>
+                    </div>
+                  ) : (
+                    <p className="text-headline-lg tabular-nums" style={{ color: 'var(--color-on-surface)' }}>
+                      {plan.price}
+                      <span className="text-body-md muted-text">{plan.period}</span>
+                    </p>
+                  )}
 
                   <ul className="stack-xs" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
                     {plan.features.map((feat) => (
@@ -309,7 +412,9 @@ export default function Billing() {
                           : 'Opening Razorpay...'
                         : plan.id === 'Free'
                           ? 'Switch to Free'
-                          : `Pay ${plan.price} with Razorpay`}
+                          : planOffer
+                            ? `Claim ₹${Number(planOffer.offerPriceInr).toLocaleString('en-IN')} Offer`
+                            : `Pay ${plan.price} with Razorpay`}
                   </span>
                 </Button>
               </article>

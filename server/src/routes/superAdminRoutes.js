@@ -61,5 +61,30 @@ router.delete(
   requireSuperAdmin,
   asyncHandler(superAdminController.cancelSystemUpdate)
 );
+router.get(
+  '/offers',
+  requireSuperAdmin,
+  asyncHandler(superAdminController.getOffers)
+);
+router.post(
+  '/offers',
+  requireSuperAdmin,
+  asyncHandler(superAdminController.addOffer)
+);
+router.patch(
+  '/offers/:offerId',
+  requireSuperAdmin,
+  asyncHandler(superAdminController.editOffer)
+);
+router.post(
+  '/offers/:offerId/toggle',
+  requireSuperAdmin,
+  asyncHandler(superAdminController.toggleOffer)
+);
+router.delete(
+  '/offers/:offerId',
+  requireSuperAdmin,
+  asyncHandler(superAdminController.removeOffer)
+);
 
 export default router;

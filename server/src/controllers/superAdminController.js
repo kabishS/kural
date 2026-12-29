@@ -1,6 +1,13 @@
 import { env } from '../config/env.js';
 import { PLANS } from '../config/constants.js';
 import { applyPlanToBusiness } from '../services/billingService.js';
+import {
+  createOffer,
+  deleteOffer,
+  listAllOffers,
+  toggleOfferStatus,
+  updateOffer,
+} from '../services/offerService.js';
 import { localStore } from '../storage/localStore.js';
 import {
   clearSuperAdminCookie,
@@ -169,4 +176,34 @@ export async function changeBusinessPlan(req, res) {
     business: updatedBusiness,
     message: `Plan updated to ${planKey} for ${business.name || businessId}.`,
   });
+}
+
+export async function getOffers(req, res) {
+  const search = String(req.query?.search || '').trim();
+  const offers = await listAllOffers(search);
+  res.status(200).json({
+    offers,
+    totalCount: offers.length,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function addOffer(req, res) {
+  const offer = await createOffer(req.body);
+  res.status(201).json({ offer });
+}
+
+export async function editOffer(req, res) {
+  const offer = await updateOffer(req.params.offerId, req.body);
+  res.status(200).json({ offer });
+}
+
+export async function toggleOffer(req, res) {
+  const offer = await toggleOfferStatus(req.params.offerId, req.body?.isEnabled);
+  res.status(200).json({ offer });
+}
+
+export async function removeOffer(req, res) {
+  const result = await deleteOffer(req.params.offerId);
+  res.status(200).json(result);
 }

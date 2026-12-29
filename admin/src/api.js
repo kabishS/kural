@@ -77,6 +77,29 @@ export const superAdminApi = {
       method: 'POST',
       body: JSON.stringify({ plan }),
     }),
+  listOffers: (search = '') => {
+    const qs = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : '';
+    return request(`/api/super-admin/offers${qs}`);
+  },
+  createOffer: (payload) =>
+    request('/api/super-admin/offers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateOffer: (offerId, payload) =>
+    request(`/api/super-admin/offers/${encodeURIComponent(offerId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  toggleOffer: (offerId, isEnabled) =>
+    request(`/api/super-admin/offers/${encodeURIComponent(offerId)}/toggle`, {
+      method: 'POST',
+      body: JSON.stringify({ isEnabled }),
+    }),
+  deleteOffer: (offerId) =>
+    request(`/api/super-admin/offers/${encodeURIComponent(offerId)}`, {
+      method: 'DELETE',
+    }),
   deleteBusiness: (businessId) =>
     request(`/api/super-admin/businesses/${encodeURIComponent(businessId)}`, {
       method: 'DELETE',

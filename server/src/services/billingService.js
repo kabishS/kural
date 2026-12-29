@@ -3,6 +3,7 @@ import { CUSTOM_PLAN_LIMITS, PLANS } from '../config/constants.js';
 import { env } from '../config/env.js';
 import { localStore } from '../storage/localStore.js';
 import { sanitizeBusiness } from './authService.js';
+import { validateAndResolveOfferForPlan } from './offerService.js';
 import { AppError } from '../utils/errors.js';
 
 const ACTIVE_RATES_ID = 'active_custom_rates';
@@ -232,11 +233,12 @@ export async function getUserCustomPlan(businessId) {
   return localStore.findOne('customPlans', (c) => c.businessId === businessId);
 }
 
-export async function createRazorpayOrder({ business, user, planName, customConfig }) {
+export async function createRazorpayOrder({ business, user, planName, customConfig, offerId }) {
   const resolved = resolvePlanOrThrow(planName);
 
   let planMeta = resolved;
   let customQuote = null;
+  let appliedOffer = null;
 
   if (resolved.isCustom) {
     customQuote = await calculateCustomPlanQuote(customConfig);
@@ -248,6 +250,19 @@ export async function createRazorpayOrder({ business, user, planName, customConf
       priceLabel: customQuote.priceLabel,
       customConfig: customQuote.config,
     };
+  } else if (offerId) {
+    appliedOffer = await validateAndResolveOfferForPlan(offerId, resolved.name);
+    if (appliedOffer) {
+      planMeta = {
+        ...resolved,
+        priceInr: appliedOffer.offerPriceInr,
+        amountPaise: appliedOffer.amountPaise,
+        priceLabel: appliedOffer.priceLabel,
+        offerId: appliedOffer.offerId,
+        offerName: appliedOffer.name,
+        isLifetime: appliedOffer.isLifetime,
+      };
+    }
   }
 
   if (planMeta.amountPaise === 0) {
@@ -283,6 +298,7 @@ export async function createRazorpayOrder({ business, user, planName, customConf
       notes: {
         businessId: business.businessId,
         plan: planMeta.name,
+        ...(appliedOffer ? { offerId: appliedOffer.offerId, isLifetime: String(appliedOffer.isLifetime) } : {}),
       },
     }),
   });
@@ -298,6 +314,9 @@ export async function createRazorpayOrder({ business, user, planName, customConf
     businessId: business.businessId,
     plan: planMeta.name,
     customConfig: customQuote?.config || null,
+    offerId: appliedOffer?.offerId || null,
+    offerName: appliedOffer?.name || null,
+    isLifetime: Boolean(appliedOffer?.isLifetime),
     amountPaise: planMeta.amountPaise,
     currency: 'INR',
     razorpayOrderId: data.id,
@@ -311,6 +330,7 @@ export async function createRazorpayOrder({ business, user, planName, customConf
     freePlan: false,
     keyId: env.razorpayKeyId,
     plan: planMeta,
+    offer: appliedOffer,
     quote: customQuote,
     order: {
       id: data.id,

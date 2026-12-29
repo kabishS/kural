@@ -11,13 +11,16 @@ import {
   Menu,
   MessageSquare,
   Moon,
+  Pencil,
   Phone,
+  Plus,
   RefreshCw,
   Search,
   Settings as SettingsIcon,
   ShieldAlert,
   ShieldCheck,
   Sun,
+  Tag,
   Trash2,
   X,
 } from 'lucide-react';
@@ -70,6 +73,27 @@ export default function App() {
   const [planDrafts, setPlanDrafts] = useState({});
   const [planBusyId, setPlanBusyId] = useState('');
   const [planNotice, setPlanNotice] = useState('');
+
+  // Offers Management state
+  const [offers, setOffers] = useState([]);
+  const [offerSearch, setOfferSearch] = useState('');
+  const [offersLoading, setOffersLoading] = useState(false);
+  const [offerNotice, setOfferNotice] = useState('');
+  const [offerError, setOfferError] = useState('');
+  const [offerModalOpen, setOfferModalOpen] = useState(false);
+  const [editingOfferId, setEditingOfferId] = useState(null);
+  const [offerBusy, setOfferBusy] = useState(false);
+  const [offerForm, setOfferForm] = useState({
+    name: '',
+    description: '',
+    applicablePlan: 'Business',
+    discountType: 'fixed_price',
+    discountValue: '100',
+    isLifetime: true,
+    isEnabled: true,
+    startDate: '',
+    endDate: '',
+  });
   const [search, setSearch] = useState('');
   const [loadingRows, setLoadingRows] = useState(false);
   const [fetchError, setFetchError] = useState('');
@@ -174,6 +198,18 @@ export default function App() {
     }
   }, []);
 
+  const fetchOffers = useCallback(async (query = '') => {
+    setOffersLoading(true);
+    try {
+      const data = await superAdminApi.listOffers(query);
+      setOffers(Array.isArray(data?.offers) ? data.offers : []);
+    } catch (err) {
+      setOfferError(err.message || 'Failed to load offers.');
+    } finally {
+      setOffersLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
     (async () => {
@@ -205,15 +241,17 @@ export default function App() {
     if (!admin) return;
     fetchBusinesses(search);
     fetchInquiries(inquirySearch);
+    fetchOffers(offerSearch);
     fetchUpdateStatus(true);
     if (!autoRefresh) return;
     const timer = setInterval(() => {
       fetchBusinesses(search);
       fetchInquiries(inquirySearch);
+      fetchOffers(offerSearch);
       fetchUpdateStatus(false);
     }, 10000);
     return () => clearInterval(timer);
-  }, [admin, search, inquirySearch, autoRefresh, fetchBusinesses, fetchInquiries, fetchUpdateStatus]);
+  }, [admin, search, inquirySearch, offerSearch, autoRefresh, fetchBusinesses, fetchInquiries, fetchOffers, fetchUpdateStatus]);
 
   const handleSelectTab = (tab) => {
     setActiveTab(tab);
@@ -228,6 +266,9 @@ export default function App() {
     }
     if (tab === 'messages') {
       fetchInquiries(inquirySearch);
+    }
+    if (tab === 'offers') {
+      fetchOffers(offerSearch);
     }
   };
 
@@ -276,6 +317,109 @@ export default function App() {
       setActionError(err.message || 'Failed to delete business account.');
     } finally {
       setActionBusy(false);
+    }
+  };
+
+  const toDateTimeLocal = (iso) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  const openCreateOfferModal = () => {
+    const start = new Date();
+    const end = new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000);
+    setEditingOfferId(null);
+    setOfferError('');
+    setOfferForm({
+      name: '',
+      description: '',
+      applicablePlan: 'Business',
+      discountType: 'fixed_price',
+      discountValue: '100',
+      isLifetime: true,
+      isEnabled: true,
+      startDate: toDateTimeLocal(start.toISOString()),
+      endDate: toDateTimeLocal(end.toISOString()),
+    });
+    setOfferModalOpen(true);
+  };
+
+  const openEditOfferModal = (offer) => {
+    setEditingOfferId(offer.offerId);
+    setOfferError('');
+    setOfferForm({
+      name: offer.name || '',
+      description: offer.description || '',
+      applicablePlan: offer.applicablePlan || 'Business',
+      discountType: offer.discountType || 'fixed_price',
+      discountValue: String(offer.discountValue ?? ''),
+      isLifetime: Boolean(offer.isLifetime),
+      isEnabled: Boolean(offer.isEnabled),
+      startDate: toDateTimeLocal(offer.startDate),
+      endDate: toDateTimeLocal(offer.endDate),
+    });
+    setOfferModalOpen(true);
+  };
+
+  const handleSaveOffer = async (e) => {
+    e.preventDefault();
+    setOfferError('');
+    setOfferNotice('');
+    setOfferBusy(true);
+    try {
+      const payload = {
+        name: offerForm.name.trim(),
+        description: offerForm.description.trim(),
+        applicablePlan: offerForm.applicablePlan,
+        discountType: offerForm.discountType,
+        discountValue: Number(offerForm.discountValue),
+        isLifetime: Boolean(offerForm.isLifetime),
+        isEnabled: Boolean(offerForm.isEnabled),
+        startDate: new Date(offerForm.startDate).toISOString(),
+        endDate: new Date(offerForm.endDate).toISOString(),
+      };
+      if (editingOfferId) {
+        await superAdminApi.updateOffer(editingOfferId, payload);
+        setOfferNotice(`Updated offer "${payload.name}".`);
+      } else {
+        await superAdminApi.createOffer(payload);
+        setOfferNotice(`Created offer "${payload.name}".`);
+      }
+      setOfferModalOpen(false);
+      await fetchOffers(offerSearch);
+    } catch (err) {
+      setOfferError(err.message || 'Failed to save offer.');
+    } finally {
+      setOfferBusy(false);
+    }
+  };
+
+  const handleToggleOffer = async (offer) => {
+    setOfferError('');
+    setOfferNotice('');
+    try {
+      await superAdminApi.toggleOffer(offer.offerId, !offer.isEnabled);
+      await fetchOffers(offerSearch);
+      setOfferNotice(
+        `Offer "${offer.name}" ${!offer.isEnabled ? 'activated' : 'deactivated'}.`
+      );
+    } catch (err) {
+      setOfferError(err.message || 'Failed to toggle offer status.');
+    }
+  };
+
+  const handleDeleteOffer = async (offer) => {
+    setOfferError('');
+    setOfferNotice('');
+    try {
+      await superAdminApi.deleteOffer(offer.offerId);
+      await fetchOffers(offerSearch);
+      setOfferNotice(`Deleted offer "${offer.name}".`);
+    } catch (err) {
+      setOfferError(err.message || 'Failed to delete offer.');
     }
   };
 
@@ -453,13 +597,15 @@ export default function App() {
       ? 'Registered Businesses'
       : activeTab === 'plans'
         ? 'Plan Management & Upgrades'
-        : activeTab === 'analytics'
-          ? 'Subscription Analytics'
-          : activeTab === 'messages'
-            ? 'Contact Messages'
-            : activeTab === 'update'
-              ? 'Application Update (IST)'
-              : 'Super Admin Settings';
+        : activeTab === 'offers'
+          ? 'Offers Management'
+          : activeTab === 'analytics'
+            ? 'Subscription Analytics'
+            : activeTab === 'messages'
+              ? 'Contact Messages'
+              : activeTab === 'update'
+                ? 'Application Update (IST)'
+                : 'Super Admin Settings';
 
   return (
     <div className="sa-shell">
@@ -509,6 +655,18 @@ export default function App() {
                 <CreditCard size={17} aria-hidden="true" />
                 <span>Plans</span>
               </span>
+            </button>
+
+            <button
+              type="button"
+              className={`sa-nav-item ${activeTab === 'offers' ? 'is-active' : ''}`}
+              onClick={() => handleSelectTab('offers')}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+                <Tag size={17} aria-hidden="true" />
+                <span>Offers</span>
+              </span>
+              <span className="mono" style={{ fontSize: 12 }}>{offers.length}</span>
             </button>
 
             <button
@@ -589,6 +747,359 @@ export default function App() {
         </header>
 
         <main className="admin-main">
+          {activeTab === 'offers' && (
+            <section className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+              <div className="toolbar">
+                <div>
+                  <h1 style={{ margin: 0, fontSize: 22 }}>Offers Management</h1>
+                  <p style={{ margin: '4px 0 0', fontSize: 13.5, opacity: 0.78 }}>
+                    Create promotional &amp; lifetime offers backed by MongoDB. Offers auto-activate on start date and expire after end date.
+                  </p>
+                </div>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <div className="search-wrap">
+                    <Search size={15} className="search-icon" aria-hidden="true" />
+                    <input
+                      type="search"
+                      className="sa-input search-input"
+                      placeholder="Search offers, plan, status..."
+                      aria-label="Search offers"
+                      value={offerSearch}
+                      onChange={(e) => setOfferSearch(e.target.value)}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => fetchOffers(offerSearch)}
+                    disabled={offersLoading}
+                  >
+                    <RefreshCw size={15} aria-hidden="true" />
+                    <span>{offersLoading ? 'Refreshing...' : 'Refresh'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={openCreateOfferModal}
+                  >
+                    <Plus size={15} aria-hidden="true" />
+                    <span>Create Offer</span>
+                  </button>
+                </div>
+              </div>
+
+              {offerNotice && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '10px 14px',
+                    borderRadius: 10,
+                    background: 'rgba(16, 185, 129, 0.12)',
+                    border: '1px solid rgba(16, 185, 129, 0.35)',
+                    color: '#047857',
+                    fontSize: 13.5,
+                    fontWeight: 600,
+                  }}
+                >
+                  <CheckCircle2 size={16} aria-hidden="true" />
+                  <span>{offerNotice}</span>
+                </div>
+              )}
+
+              {offerError && !offerModalOpen && (
+                <div className="error-banner">{offerError}</div>
+              )}
+
+              {offers.length === 0 ? (
+                <div className="empty-state">
+                  <Tag size={36} style={{ opacity: 0.45 }} aria-hidden="true" />
+                  <p style={{ margin: '8px 0 12px' }}>No promotional offers created yet.</p>
+                  <button type="button" className="btn btn-primary" onClick={openCreateOfferModal}>
+                    <Plus size={15} aria-hidden="true" />
+                    <span>Create your first offer</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="table-wrap">
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Offer</th>
+                        <th scope="col">Plan</th>
+                        <th scope="col">Pricing</th>
+                        <th scope="col">Validity Period</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {offers.map((offer) => {
+                        const statusStyle =
+                          offer.status === 'active'
+                            ? { background: 'rgba(16, 185, 129, 0.14)', color: '#047857', border: '1px solid rgba(16, 185, 129, 0.35)' }
+                            : offer.status === 'scheduled'
+                              ? { background: 'rgba(59, 130, 246, 0.14)', color: '#1d4ed8', border: '1px solid rgba(59, 130, 246, 0.35)' }
+                              : offer.status === 'expired'
+                                ? { background: 'rgba(249, 115, 22, 0.14)', color: '#c2410c', border: '1px solid rgba(249, 115, 22, 0.35)' }
+                                : { background: 'rgba(100, 116, 139, 0.14)', color: '#475569', border: '1px solid rgba(100, 116, 139, 0.3)' };
+                        const typeLabel =
+                          offer.discountType === 'fixed_price'
+                            ? 'Fixed Price'
+                            : offer.discountType === 'percentage'
+                              ? `${offer.discountValue}% Off`
+                              : `₹${offer.discountValue} Off`;
+                        return (
+                          <tr key={offer.offerId}>
+                            <td>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 3, maxWidth: 260 }}>
+                                <strong style={{ fontSize: 13.5 }}>{offer.name}</strong>
+                                {offer.description && (
+                                  <span style={{ fontSize: 12, opacity: 0.78 }}>{offer.description}</span>
+                                )}
+                              </div>
+                            </td>
+                            <td>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                <span className="plan-badge" style={{ width: 'fit-content' }}>
+                                  {offer.applicablePlan}
+                                </span>
+                                {offer.isLifetime && (
+                                  <span
+                                    className="status-tag"
+                                    style={{
+                                      background: 'rgba(0, 55, 176, 0.1)',
+                                      color: 'var(--primary)',
+                                      border: '1px solid rgba(0, 55, 176, 0.25)',
+                                      width: 'fit-content',
+                                    }}
+                                  >
+                                    Lifetime
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                <strong className="mono" style={{ fontSize: 14 }}>
+                                  ₹{Number(offer.offerPriceInr).toLocaleString('en-IN')}
+                                </strong>
+                                <span style={{ fontSize: 11.5, opacity: 0.72, textDecoration: 'line-through' }}>
+                                  ₹{Number(offer.originalPriceInr).toLocaleString('en-IN')}/mo
+                                </span>
+                                <span style={{ fontSize: 11, opacity: 0.78 }}>{typeLabel}</span>
+                              </div>
+                            </td>
+                            <td style={{ fontSize: 12 }}>
+                              <div>{new Date(offer.startDate).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
+                              <div style={{ opacity: 0.7 }}>to {new Date(offer.endDate).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
+                            </td>
+                            <td>
+                              <span className="status-tag" style={{ ...statusStyle, textTransform: 'capitalize' }}>
+                                {offer.status}
+                              </span>
+                            </td>
+                            <td>
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary"
+                                  style={{ padding: '6px 10px', fontSize: 12.5 }}
+                                  onClick={() => openEditOfferModal(offer)}
+                                >
+                                  <Pencil size={13} aria-hidden="true" />
+                                  <span>Edit</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary"
+                                  style={{ padding: '6px 10px', fontSize: 12.5 }}
+                                  onClick={() => handleToggleOffer(offer)}
+                                >
+                                  {offer.isEnabled ? 'Deactivate' : 'Activate'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-danger"
+                                  style={{ padding: '6px 10px', fontSize: 12.5 }}
+                                  onClick={() => handleDeleteOffer(offer)}
+                                >
+                                  <Trash2 size={13} aria-hidden="true" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {offerModalOpen && (
+                <div
+                  className="modal-backdrop"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={editingOfferId ? 'Edit Offer' : 'Create Offer'}
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) setOfferModalOpen(false);
+                  }}
+                >
+                  <div className="modal-card" style={{ maxWidth: 540, width: '100%' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+                      <h2 style={{ margin: 0, fontSize: 19 }}>
+                        {editingOfferId ? 'Edit Promotional Offer' : 'Create Promotional Offer'}
+                      </h2>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ padding: '6px 8px' }}
+                        onClick={() => setOfferModalOpen(false)}
+                        aria-label="Close offer modal"
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+
+                    <form onSubmit={handleSaveOffer} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                      <div className="field-group">
+                        <label htmlFor="offer-name" className="field-label">Offer Name</label>
+                        <input
+                          id="offer-name"
+                          type="text"
+                          required
+                          className="sa-input"
+                          placeholder="e.g. New Year Special – ₹100 for Lifetime Business Plan"
+                          value={offerForm.name}
+                          onChange={(e) => setOfferForm((p) => ({ ...p, name: e.target.value }))}
+                        />
+                      </div>
+
+                      <div className="field-group">
+                        <label htmlFor="offer-desc" className="field-label">Description</label>
+                        <textarea
+                          id="offer-desc"
+                          rows={2}
+                          className="sa-input"
+                          style={{ height: 'auto', padding: '10px 12px', resize: 'vertical' }}
+                          placeholder="Short promotional note shown to users on pricing..."
+                          value={offerForm.description}
+                          onChange={(e) => setOfferForm((p) => ({ ...p, description: e.target.value }))}
+                        />
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
+                        <div className="field-group">
+                          <label htmlFor="offer-plan" className="field-label">Applicable Plan</label>
+                          <select
+                            id="offer-plan"
+                            className="sa-input"
+                            value={offerForm.applicablePlan}
+                            onChange={(e) => setOfferForm((p) => ({ ...p, applicablePlan: e.target.value }))}
+                          >
+                            <option value="Starter">Starter (₹499/mo)</option>
+                            <option value="Growth">Growth (₹1,499/mo)</option>
+                            <option value="Business">Business (₹2,999/mo)</option>
+                          </select>
+                        </div>
+
+                        <div className="field-group">
+                          <label htmlFor="offer-type" className="field-label">Discount Type</label>
+                          <select
+                            id="offer-type"
+                            className="sa-input"
+                            value={offerForm.discountType}
+                            onChange={(e) => setOfferForm((p) => ({ ...p, discountType: e.target.value }))}
+                          >
+                            <option value="fixed_price">Fixed Offer Price (₹)</option>
+                            <option value="percentage">Percentage Off (%)</option>
+                            <option value="flat_off">Flat Amount Off (₹)</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="field-group">
+                        <label htmlFor="offer-value" className="field-label">
+                          {offerForm.discountType === 'fixed_price'
+                            ? 'Offer Price (₹)'
+                            : offerForm.discountType === 'percentage'
+                              ? 'Discount Percentage (%)'
+                              : 'Discount Amount Off (₹)'}
+                        </label>
+                        <input
+                          id="offer-value"
+                          type="number"
+                          min="1"
+                          required
+                          className="sa-input"
+                          value={offerForm.discountValue}
+                          onChange={(e) => setOfferForm((p) => ({ ...p, discountValue: e.target.value }))}
+                        />
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+                        <div className="field-group">
+                          <label htmlFor="offer-start" className="field-label">Start Date</label>
+                          <input
+                            id="offer-start"
+                            type="datetime-local"
+                            required
+                            className="sa-input"
+                            value={offerForm.startDate}
+                            onChange={(e) => setOfferForm((p) => ({ ...p, startDate: e.target.value }))}
+                          />
+                        </div>
+                        <div className="field-group">
+                          <label htmlFor="offer-end" className="field-label">End Date</label>
+                          <input
+                            id="offer-end"
+                            type="datetime-local"
+                            required
+                            className="sa-input"
+                            value={offerForm.endDate}
+                            onChange={(e) => setOfferForm((p) => ({ ...p, endDate: e.target.value }))}
+                          />
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, paddingTop: 2 }}>
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            checked={offerForm.isLifetime}
+                            onChange={(e) => setOfferForm((p) => ({ ...p, isLifetime: e.target.checked }))}
+                          />
+                          <span>Lifetime access offer</span>
+                        </label>
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, cursor: 'pointer' }}>
+                          <input
+                            type="checkbox"
+                            checked={offerForm.isEnabled}
+                            onChange={(e) => setOfferForm((p) => ({ ...p, isEnabled: e.target.checked }))}
+                          />
+                          <span>Enabled (auto-active within dates)</span>
+                        </label>
+                      </div>
+
+                      {offerError && <div className="error-banner">{offerError}</div>}
+
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 4 }}>
+                        <button type="button" className="btn btn-secondary" onClick={() => setOfferModalOpen(false)}>
+                          Cancel
+                        </button>
+                        <button type="submit" className="btn btn-primary" disabled={offerBusy}>
+                          {offerBusy ? 'Saving...' : editingOfferId ? 'Save Changes' : 'Create Offer'}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
           {activeTab === 'plans' && (
             <section className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
               <div className="toolbar">

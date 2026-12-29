@@ -568,8 +568,12 @@ export function VoxlyProvider({ children }) {
   }, [showToast]);
 
   const upgradePlan = useCallback(
-    async (planName, customConfig = null) => {
-      const payload = customConfig ? { plan: planName, customConfig } : { plan: planName };
+    async (planName, customConfig = null, offerId = null) => {
+      const payload = {
+        plan: planName,
+        ...(customConfig ? { customConfig } : {}),
+        ...(offerId ? { offerId } : {}),
+      };
       const orderRes = await voxlyApi.billing.createOrder(payload);
       if (orderRes?.freePlan) {
         if (orderRes.business) {

@@ -17,6 +17,7 @@ const COLLECTIONS = [
   'inquiries',
   'passwordResets',
   'emailOtps',
+  'offers',
   'systemSettings',
   'superAdmins',
 ];
@@ -58,6 +59,7 @@ class MongoStore {
       record?.usageId ||
       record?.resetId ||
       record?.otpId ||
+      record?.offerId ||
       record?.paymentId ||
       record?.planId ||
       record?.orderId ||
